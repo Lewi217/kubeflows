@@ -1,0 +1,22 @@
+meta {
+  name: List routes
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/routes
+  body: none
+  auth: none
+}
+
+tests {
+  test("returns the 5 routes", function() {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().routes).to.have.length(5);
+  });
+
+  test("says the data is simulated", function() {
+    expect(res.getBody().notice).to.contain("Simulated data");
+  });
+}

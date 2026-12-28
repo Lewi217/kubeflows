@@ -1,0 +1,17 @@
+meta {
+  name: Unknown route returns 404
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/routes/nowhere
+  body: none
+  auth: none
+}
+
+tests {
+  test("returns 404", function() {
+    expect(res.getStatus()).to.equal(404);
+  });
+}

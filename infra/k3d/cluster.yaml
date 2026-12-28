@@ -1,0 +1,24 @@
+# k3d runs each Kubernetes node as a Docker container on this machine.
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: kubeflows
+servers: 1   # control plane: API server, scheduler, cluster state
+agents: 2    # workers; two so we can test anti-affinity and node failure
+image: rancher/k3s:v1.35.5-k3s1
+kubeAPI:
+  hostIP: 127.0.0.1
+ports:
+  # localhost:8080 -> k3d load balancer -> Traefik (port 80)
+  - port: 127.0.0.1:8080:80
+    nodeFilters:
+      - loadbalancer
+registries:
+  create:
+    name: kubeflows-registry
+    host: 127.0.0.1
+    hostPort: "5001"
+options:
+  k3d:
+    wait: true
+    timeout: 180s

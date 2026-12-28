@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: route-service
+  # URL, username and password come from SPRING_DATASOURCE_* environment variables.
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+  flyway:
+    # Wait for Postgres when both start at the same time.
+    connect-retries: 12
+    connect-retries-interval: 5s
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+        jdbc.time_zone: UTC
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db

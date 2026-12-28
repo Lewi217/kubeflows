@@ -1,0 +1,14 @@
+# Kept outside Helm so that uninstalling the app cannot delete the database.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform
+  labels:
+    app.kubernetes.io/part-of: kubeflows
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: core
+  labels:
+    app.kubernetes.io/part-of: kubeflows
