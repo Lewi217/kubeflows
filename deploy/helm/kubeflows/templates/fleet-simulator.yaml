@@ -1,0 +1,81 @@
+{{- /* One copy of everything below per sacco, each in its own namespace. */ -}}
+{{- $sim := .Values.fleetSimulator }}
+{{- $shared := $sim.sharedRoute }}
+{{- $percent := 0 }}
+{{- range $shared.percent }}{{ $percent = add $percent . }}{{ end }}
+{{- if ne (int $percent) 100 }}{{ fail "fleetSimulator.sharedRoute.percent must add up to 100" }}{{ end }}
+{{- range $sacco, $fleet := $sim.saccos }}
+{{- $labels := dict "app.kubernetes.io/name" "fleet-simulator" "app.kubernetes.io/part-of" "kubeflows" "kubeflows/sacco" $sacco }}
+{{- $sharedVehicles := int (round (divf (mulf $shared.vehicles (get $shared.percent $sacco)) 100) 0) }}
+{{- $routes := append $fleet.routes (dict "id" $shared.id "vehicles" $sharedVehicles) }}
+{{- $config := dict "fleet" (dict "sacco" $sacco "time-scale" $sim.timeScale "passengers-per-minute" $sim.passengersPerMinute "routes" $routes) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fleet-simulator
+  namespace: sacco-{{ $sacco }}
+  labels: {{- toYaml $labels | nindent 4 }}
+data:
+  application.yaml: |
+    {{- toYaml $config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-simulator
+  namespace: sacco-{{ $sacco }}
+  labels: {{- toYaml $labels | nindent 4 }}
+spec:
+  replicas: {{ $fleet.replicas }}
+  # Stop the old pod before starting the new one, so the fleet is never doubled.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: fleet-simulator }
+  template:
+    metadata:
+      labels: {{- toYaml $labels | nindent 8 }}
+      annotations:
+        # Changes with the config, so new settings restart the pods.
+        checksum/config: {{ toYaml $config | sha256sum }}
+    spec:
+      containers:
+        - name: fleet-simulator
+          image: {{ $.Values.registry }}/fleet-simulator:{{ required "fleetSimulator.tag is required" $sim.tag }}
+          env:
+            - { name: JAVA_TOOL_OPTIONS, value: -XX:MaxRAMPercentage=75 }
+            - { name: SPRING_CONFIG_ADDITIONAL_LOCATION, value: "file:/etc/kubeflows/" }
+            - { name: SPRING_RABBITMQ_HOST, value: rabbitmq.platform }
+            - name: SPRING_RABBITMQ_USERNAME
+              valueFrom:
+                secretKeyRef: { name: rabbitmq-credentials, key: RABBITMQ_DEFAULT_USER }
+            - name: SPRING_RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: rabbitmq-credentials, key: RABBITMQ_DEFAULT_PASS }
+            - name: FLEET_POD_NAME
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+          ports:
+            - { name: http, containerPort: 8080 }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: [ALL] }
+          resources: {{- toYaml $sim.resources | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/kubeflows }
+      volumes:
+        - name: config
+          configMap: { name: fleet-simulator }
+{{- end }}

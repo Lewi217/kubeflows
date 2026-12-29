@@ -11,7 +11,7 @@ See [docs/architecture.md](docs/architecture.md) for the design.
 You need Docker, k3d, kubectl and Java 21.
 
 ```bash
-cp .env.example .env       # then set a password
+cp .env.example .env       # then set the passwords
 infra/k3d/up.sh            # create or start the cluster
 infra/k3d/verify.sh        # check nodes, registry and ingress
 infra/k3d/down.sh          # stop it, keep data (--delete removes everything)
@@ -37,11 +37,25 @@ the `local` environment. From a terminal:
 cd bruno && bru run --env local
 ```
 
-Unit and database tests (these need Docker):
+Java tests (these need Docker):
 
 ```bash
-cd services/route-service && ./mvnw test
+(cd services/route-service && ./mvnw test)
+(cd services/fleet-simulator && ./mvnw test)
 ```
+
+## Watching the vehicles
+
+```bash
+deploy/check-telemetry.sh                                    # what each sacco is sending
+kubectl -n platform port-forward svc/rabbitmq 15672:15672    # RabbitMQ web page
+```
+
+With the second command running, open http://localhost:15672 and log in with the
+`RABBITMQ_DEFAULT_*` values from `.env`.
+
+Vehicles move at 10 times real speed by default. Change `fleetSimulator.timeScale`, the fleet
+sizes or the 70/30 shared-route split in `deploy/helm/kubeflows/values.yaml`, then deploy.
 
 ## Connecting to Postgres from your IDE
 
@@ -53,14 +67,14 @@ kubectl -n platform port-forward svc/postgres 5432:5432
 
 Connect to `localhost:5432`, database `postgres`, user `postgres`, password from `.env`.
 
-The password is set when the database is first created. Changing it in `.env` later does not
-change it in Postgres, so services would fail to log in until you also run `ALTER USER`.
+Passwords are set when Postgres and RabbitMQ are first created. Changing them in `.env` later
+does not change them there, so services would fail to log in until you change both.
 
 ## Progress
 
 - [x] Phase 0: k3d cluster
 - [x] Phase 1: route-service and Postgres
-- [ ] Phase 2: RabbitMQ and fleet-simulator
+- [x] Phase 2: RabbitMQ and fleet-simulator
 - [ ] Phase 3: trip-processor and Redis
 - [ ] Phase 4: live-api and web map
 - [ ] Phase 5: scaling, quotas, NetworkPolicies, failure tests

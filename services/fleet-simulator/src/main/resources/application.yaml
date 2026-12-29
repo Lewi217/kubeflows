@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: fleet-simulator
+  rabbitmq:
+    # Give up quickly on an address that is gone, such as a replaced RabbitMQ pod.
+    connection-timeout: 5s
+
+# Defaults for running on a laptop. In the cluster, Helm supplies these per sacco.
+fleet:
+  sacco: 2nk
+  pod-name: local
+  time-scale: 10             # simulated seconds per real second; 1 = real time
+  passengers-per-minute: 0.7 # average boarding rate per vehicle, in simulated time
+  routes:
+    - id: nairobi-nyeri
+      vehicles: 19
+    - id: nyeri-nakuru
+      vehicles: 6
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,rabbit

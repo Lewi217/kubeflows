@@ -14,3 +14,36 @@ routeService:
   resources:
     requests: { cpu: 100m, memory: 384Mi }
     limits: { memory: 512Mi }
+
+rabbitmq:
+  image: rabbitmq:4.4.2-management-alpine
+  storage: 1Gi
+  resources:
+    requests: { cpu: 100m, memory: 384Mi }
+    limits: { memory: 1Gi }
+
+fleetSimulator:
+  tag: ""   # set by deploy/deploy.sh
+  timeScale: 10             # simulated seconds per real second; 1 = real time
+  passengersPerMinute: 0.7  # average boarding rate per vehicle, in simulated time
+  # Nyeri-Nakuru is run by both saccos. Each percentage is that sacco's share of its vehicles.
+  sharedRoute:
+    id: nyeri-nakuru
+    vehicles: 20
+    percent: { 4nte: 70, 2nk: 30 }
+  # Vehicles per pod on each sacco's own routes. With the shared route, 25 per pod.
+  # Scale both saccos together to keep the shared split.
+  saccos:
+    2nk:
+      replicas: 1
+      routes:
+        - { id: nairobi-nyeri, vehicles: 19 }
+    4nte:
+      replicas: 1
+      routes:
+        - { id: nyeri-nyahururu, vehicles: 4 }
+        - { id: nyahururu-nakuru, vehicles: 4 }
+        - { id: nairobi-nyahururu, vehicles: 3 }
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 384Mi }

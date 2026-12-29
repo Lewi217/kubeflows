@@ -2,7 +2,8 @@
 
 > Simulated data — not affiliated with 2NK or 4NTE.
 
-Target design. Built so far: the k3d cluster, Postgres and route-service (Phases 0 and 1). Everything runs on one laptop.
+Target design. Built so far: the k3d cluster, Postgres, route-service, RabbitMQ
+and fleet-simulator (Phases 0 to 2). Everything runs on one laptop.
 
 ```mermaid
 flowchart LR
@@ -64,6 +65,12 @@ Simulators publish to a RabbitMQ topic exchange with the routing key
 `telemetry.<sacco>.<route>`. A topic exchange lets a consumer subscribe by pattern,
 such as `telemetry.4nte.*`. KEDA scales trip-processor on queue length.
 
+Each message is JSON: vehicle, sacco, route, direction, status (`FILLING` or `EN_ROUTE`),
+position, speed, distance driven, occupancy, battery (electric only), `timeScale` and
+timestamp. `timeScale` is how many simulated seconds pass per real second (default 10), so
+ETA calculations must divide by it to get real waiting time. If RabbitMQ is down, reports are
+dropped, because old positions are not useful.
+
 ## Storage
 
 Postgres, RabbitMQ and Redis run as StatefulSets with PVCs on k3s `local-path` storage.
@@ -94,3 +101,20 @@ Internal credentials, kept in git-ignored `.env` and Kubernetes Secrets:
 
 NetworkPolicies let the sacco namespaces reach RabbitMQ (and DNS), but not each other.
 Each sacco namespace also gets a ResourceQuota and LimitRange.
+
+## Memory budget
+
+The laptop has 30 GB, with about 15 GB free when checked. Memory limits across all phases
+should stay within 10 GiB:
+
+- Phases 1-2, about 3.3 GiB: Postgres 0.5, RabbitMQ 1, route-service 2 × 0.5, simulators 2 × 0.375
+- Phases 3-4, up to 3.9 GiB: Redis 0.25, trip-processor up to 4 × 0.5, live-api up to 3 × 0.5, web 0.13
+- Phases 5-6, about 2.75 GiB: KEDA 0.5, Prometheus and Grafana 1.25, Argo CD 1
+
+Together that is about 9.9 GiB at full scale.
+
+## CI
+
+GitHub Actions workflows go in `.github/workflows/` (Phase 6): run the tests on every push,
+then build the images and publish them to GitHub's registry. Argo CD then deploys from Git.
+GitHub cannot reach a cluster on a laptop, so Argo CD pulls changes from inside it.

@@ -12,3 +12,19 @@ metadata:
   name: core
   labels:
     app.kubernetes.io/part-of: kubeflows
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sacco-2nk
+  labels:
+    app.kubernetes.io/part-of: kubeflows
+    kubeflows/sacco: 2nk
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sacco-4nte
+  labels:
+    app.kubernetes.io/part-of: kubeflows
+    kubeflows/sacco: 4nte
