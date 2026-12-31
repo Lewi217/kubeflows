@@ -42,6 +42,10 @@ class VehicleTests {
 				else {
 					assertThat(now.batteryPercent()).isNull();
 				}
+				assertThat(now.departedAt() != null).isEqualTo(now.status() == Status.EN_ROUTE);
+				if (before.status() == Status.EN_ROUTE && now.status() == Status.EN_ROUTE) {
+					assertThat(now.departedAt()).isEqualTo(before.departedAt());
+				}
 				if (before.status() == Status.FILLING && now.status() == Status.EN_ROUTE) {
 					departures++;
 					assertThat(now.occupancy()).isEqualTo(14);

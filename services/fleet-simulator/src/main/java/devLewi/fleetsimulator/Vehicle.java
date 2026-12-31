@@ -2,6 +2,7 @@ package devLewi.fleetsimulator;
 
 import devLewi.fleetsimulator.Telemetry.Status;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.random.RandomGenerator;
 
 /**
@@ -29,6 +30,10 @@ final class Vehicle {
 	private boolean outbound;
 	/** Metres driven on the current trip. */
 	private double travelled;
+	/** Simulated seconds since departure. */
+	private double tripSeconds;
+	/** Real time of departure; stays the same for the whole trip. */
+	private Instant departedAt;
 	private double speedKmh;
 	private int occupancy;
 	private double battery = 100;
@@ -47,6 +52,7 @@ final class Vehicle {
 			this.status = Status.EN_ROUTE;
 			this.travelled = random.nextDouble() * route.lengthMeters();
 			this.speedKmh = cruisingKmh;
+			this.tripSeconds = travelled / (cruisingKmh / 3.6);
 			this.occupancy = CAPACITY;
 			this.battery -= travelled / 1000 * BATTERY_PERCENT_PER_KM;
 		}
@@ -72,6 +78,7 @@ final class Vehicle {
 		if (occupancy == CAPACITY && hasRangeForTrip()) {
 			status = Status.EN_ROUTE;
 			travelled = 0;
+			tripSeconds = 0;
 		}
 	}
 
@@ -91,6 +98,7 @@ final class Vehicle {
 				jamSeconds = random.nextDouble(5, 20) * 60;
 			}
 		}
+		tripSeconds += seconds;
 		double before = travelled;
 		travelled = Math.min(route.lengthMeters(), travelled + speedKmh / 3.6 * seconds);
 		battery = Math.max(0, battery - (travelled - before) / 1000 * BATTERY_PERCENT_PER_KM);
@@ -100,6 +108,7 @@ final class Vehicle {
 		if (travelled >= route.lengthMeters()) {
 			status = Status.FILLING;
 			outbound = !outbound;
+			departedAt = null;
 			travelled = 0;
 			speedKmh = 0;
 			occupancy = 0;
@@ -129,11 +138,14 @@ final class Vehicle {
 	}
 
 	Telemetry report(double timeScale, Instant now) {
+		if (status == Status.EN_ROUTE && departedAt == null) {
+			departedAt = now.minusMillis(Math.round(tripSeconds / timeScale * 1000)).truncatedTo(ChronoUnit.MILLIS);
+		}
 		RoadRoute.Position position = route.positionAt(outbound ? travelled : route.lengthMeters() - travelled);
 		return new Telemetry(id, sacco, route.id(), outbound ? route.firstTown() : route.lastTown(),
 				outbound ? route.lastTown() : route.firstTown(), status, round(position.latitude(), 5),
 				round(position.longitude(), 5), round(speedKmh, 1), Math.round(travelled), occupancy, CAPACITY,
-				route.electric(), route.electric() ? round(battery, 1) : null, timeScale, now);
+				route.electric(), route.electric() ? round(battery, 1) : null, timeScale, departedAt, now);
 	}
 
 	private static double round(double value, int decimals) {
