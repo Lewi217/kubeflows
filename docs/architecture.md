@@ -2,8 +2,8 @@
 
 > Simulated data — not affiliated with 2NK or 4NTE.
 
-Target design. Built so far: the k3d cluster, Postgres, route-service, RabbitMQ
-and fleet-simulator (Phases 0 to 2). Everything runs on one laptop.
+Target design. Built so far: the k3d cluster, Postgres, route-service, RabbitMQ,
+fleet-simulator, Redis and trip-processor (Phases 0 to 3). Everything runs on one laptop.
 
 ```mermaid
 flowchart LR
@@ -37,6 +37,7 @@ flowchart LR
   proc -->|latest positions, ETAs| redis
   redis --> live
   routes --> pg
+  proc -->|town distances| routes
 ```
 
 Later namespaces: `monitoring` (Prometheus, Grafana), `keda`, `argocd`.
@@ -66,10 +67,24 @@ Simulators publish to a RabbitMQ topic exchange with the routing key
 such as `telemetry.4nte.*`. KEDA scales trip-processor on queue length.
 
 Each message is JSON: vehicle, sacco, route, direction, status (`FILLING` or `EN_ROUTE`),
-position, speed, distance driven, occupancy, battery (electric only), `timeScale` and
-timestamp. `timeScale` is how many simulated seconds pass per real second (default 10), so
+position, speed, distance driven, occupancy, battery (electric only), `timeScale`,
+departure time and timestamp. `timeScale` is how many simulated seconds pass per real second (default 10), so
 ETA calculations must divide by it to get real waiting time. If RabbitMQ is down, reports are
 dropped, because old positions are not useful.
+
+## Trip processing
+
+trip-processor keeps no state of its own, so any number of pods can share its queue:
+
+- **ETA**: distance left to each town divided by the trip's average speed so far.
+- **Delayed**: 10 or more simulated minutes behind a planned average of 60 km/h.
+- **Speeding**: over 80 km/h.
+- **Redis**: `vehicle:<id>` holds the latest state and expires after 30 seconds. Every change is
+  announced on the `vehicle-updates` channel. An older report never replaces a newer one.
+- **Postgres**: one row per trip in `trip_processor.trips`. Each service owns its own schema.
+
+If Redis or Postgres is down, messages go back to the queue and are retried. Broken messages
+are skipped. If route-service is down, vehicles are still processed, but without ETAs.
 
 ## Storage
 
@@ -115,6 +130,6 @@ Together that is about 9.9 GiB at full scale.
 
 ## CI
 
-GitHub Actions workflows go in `.github/workflows/` (Phase 6): run the tests on every push,
-then build the images and publish them to GitHub's registry. Argo CD then deploys from Git.
+`.github/workflows/tests.yml` runs every service's tests and checks the Helm chart on each push.
+Phase 6 adds building the images and publishing them to GitHub's registry. Argo CD then deploys from Git.
 GitHub cannot reach a cluster on a laptop, so Argo CD pulls changes from inside it.

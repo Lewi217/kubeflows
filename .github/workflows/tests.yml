@@ -1,0 +1,50 @@
+# Runs on every push and pull request. Publishing images comes in Phase 6.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  java:
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [route-service, fleet-simulator, trip-processor]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: services/${{ matrix.service }}/pom.xml
+      # Testcontainers starts real Postgres, RabbitMQ and Redis in Docker.
+      - run: ./mvnw -B -ntp test
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+      - run: >-
+          helm lint --strict deploy/helm/kubeflows
+          --set routeService.tag=ci --set fleetSimulator.tag=ci --set tripProcessor.tag=ci

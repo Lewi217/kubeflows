@@ -1,0 +1,75 @@
+{{- $trip := .Values.tripProcessor }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trip-processor
+  namespace: core
+  labels: { app.kubernetes.io/name: trip-processor, app.kubernetes.io/part-of: kubeflows }
+data:
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres.platform:5432/postgres
+  SPRING_RABBITMQ_HOST: rabbitmq.platform
+  SPRING_DATA_REDIS_HOST: redis.platform
+  # Same namespace, so the Service name alone is enough.
+  TRIPS_ROUTE_SERVICE_URL: http://route-service
+  TRIPS_SPEED_LIMIT_KMH: {{ $trip.speedLimitKmh | quote }}
+  TRIPS_PLANNED_SPEED_KMH: {{ $trip.plannedSpeedKmh | quote }}
+  TRIPS_DELAYED_AFTER_MINUTES: {{ $trip.delayedAfterMinutes | quote }}
+---
+# No Service: nothing calls trip-processor. It pulls its work from RabbitMQ.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trip-processor
+  namespace: core
+  labels: { app.kubernetes.io/name: trip-processor, app.kubernetes.io/part-of: kubeflows }
+spec:
+  replicas: {{ $trip.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: trip-processor }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: trip-processor, app.kubernetes.io/part-of: kubeflows }
+      annotations:
+        # Changes with the settings, so new values restart the pods.
+        checksum/config: {{ list $trip.speedLimitKmh $trip.plannedSpeedKmh $trip.delayedAfterMinutes | toJson | sha256sum }}
+    spec:
+      containers:
+        - name: trip-processor
+          image: {{ .Values.registry }}/trip-processor:{{ required "tripProcessor.tag is required" $trip.tag }}
+          envFrom:
+            - configMapRef: { name: trip-processor }
+          env:
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef: { name: postgres-credentials, key: POSTGRES_USER }
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-credentials, key: POSTGRES_PASSWORD }
+            - name: SPRING_RABBITMQ_USERNAME
+              valueFrom:
+                secretKeyRef: { name: rabbitmq-credentials, key: RABBITMQ_DEFAULT_USER }
+            - name: SPRING_RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: rabbitmq-credentials, key: RABBITMQ_DEFAULT_PASS }
+            - name: SPRING_DATA_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: redis-credentials, key: REDIS_PASSWORD }
+          ports:
+            - { name: http, containerPort: 8080 }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: [ALL] }
+          resources: {{- toYaml $trip.resources | nindent 12 }}

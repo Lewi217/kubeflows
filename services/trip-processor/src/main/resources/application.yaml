@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: trip-processor
+  # Addresses and logins come from SPRING_* environment variables.
+  datasource:
+    hikari:
+      maximum-pool-size: 3
+      connection-timeout: 5000   # milliseconds
+  flyway:
+    # This service owns its own schema in the shared database.
+    default-schema: trip_processor
+    connect-retries: 12
+    connect-retries-interval: 5s
+  data:
+    redis:
+      connect-timeout: 5s
+      timeout: 5s
+  rabbitmq:
+    connection-timeout: 5s
+    listener:
+      simple:
+        # Handle up to 50 messages at a time, with one database transaction for each group.
+        consumer-batch-enabled: true
+        batch-size: 50
+        prefetch: 100
+
+trips:
+  route-service-url: http://localhost:8080
+  speed-limit-kmh: 80
+  planned-speed-kmh: 60   # a vehicle slower than this on average falls behind schedule
+  delayed-after-minutes: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis,rabbit

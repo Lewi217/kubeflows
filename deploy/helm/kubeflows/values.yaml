@@ -47,3 +47,20 @@ fleetSimulator:
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits: { memory: 384Mi }
+
+redis:
+  image: redis:8.12.2-alpine
+  storage: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+tripProcessor:
+  tag: ""   # set by deploy/deploy.sh
+  replicas: 1   # KEDA takes over in Phase 5
+  speedLimitKmh: 80
+  plannedSpeedKmh: 60       # slower than this on average means falling behind schedule
+  delayedAfterMinutes: 10   # simulated minutes
+  resources:
+    requests: { cpu: 100m, memory: 320Mi }
+    limits: { memory: 512Mi }

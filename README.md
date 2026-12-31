@@ -42,16 +42,20 @@ Java tests (these need Docker):
 ```bash
 (cd services/route-service && ./mvnw test)
 (cd services/fleet-simulator && ./mvnw test)
+(cd services/trip-processor && ./mvnw test)
 ```
+
+GitHub Actions runs the same tests on every push (`.github/workflows/tests.yml`).
 
 ## Watching the vehicles
 
 ```bash
 deploy/check-telemetry.sh                                    # what each sacco is sending
+deploy/check-trips.sh                                        # ETAs, delays, speeding, trip history
 kubectl -n platform port-forward svc/rabbitmq 15672:15672    # RabbitMQ web page
 ```
 
-With the second command running, open http://localhost:15672 and log in with the
+With the port-forward running, open http://localhost:15672 and log in with the
 `RABBITMQ_DEFAULT_*` values from `.env`.
 
 Vehicles move at 10 times real speed by default. Change `fleetSimulator.timeScale`, the fleet
@@ -75,7 +79,7 @@ does not change them there, so services would fail to log in until you change bo
 - [x] Phase 0: k3d cluster
 - [x] Phase 1: route-service and Postgres
 - [x] Phase 2: RabbitMQ and fleet-simulator
-- [ ] Phase 3: trip-processor and Redis
+- [x] Phase 3: trip-processor and Redis
 - [ ] Phase 4: live-api and web map
 - [ ] Phase 5: scaling, quotas, NetworkPolicies, failure tests
 - [ ] Phase 6: Helm polish, CI, Argo CD, monitoring

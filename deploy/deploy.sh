@@ -26,8 +26,10 @@ build() {
 }
 route_tag=$(tag_for route-service)
 simulator_tag=$(tag_for fleet-simulator)
+processor_tag=$(tag_for trip-processor)
 build route-service "$route_tag"
 build fleet-simulator "$simulator_tag"
+build trip-processor "$processor_tag"
 
 # secret <name> <prefix of the .env keys it holds> <namespaces...>
 secret() {
@@ -40,9 +42,11 @@ secret() {
 }
 kubectl --context "$ctx" apply -f deploy/namespaces.yaml
 secret postgres-credentials POSTGRES_ platform core
-secret rabbitmq-credentials RABBITMQ_ platform sacco-2nk sacco-4nte
+secret rabbitmq-credentials RABBITMQ_ platform core sacco-2nk sacco-4nte
+secret redis-credentials REDIS_ platform core
 
 helm --kube-context "$ctx" upgrade --install kubeflows deploy/helm/kubeflows --namespace core \
   --set-string routeService.tag="$route_tag" --set-string fleetSimulator.tag="$simulator_tag" \
+  --set-string tripProcessor.tag="$processor_tag" \
   --wait --timeout 5m
 kubectl --context "$ctx" get pods -A -l app.kubernetes.io/part-of=kubeflows

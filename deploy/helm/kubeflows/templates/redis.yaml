@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: platform
+  labels: { app.kubernetes.io/name: redis, app.kubernetes.io/part-of: kubeflows }
+spec:
+  clusterIP: None
+  selector: { app.kubernetes.io/name: redis }
+  ports:
+    - { name: redis, port: 6379 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: platform
+  labels: { app.kubernetes.io/name: redis, app.kubernetes.io/part-of: kubeflows }
+spec:
+  serviceName: redis
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: redis }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: redis, app.kubernetes.io/part-of: kubeflows }
+    spec:
+      securityContext: { runAsUser: 999, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true }
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          # Saves changes to disk every second. Memory stays below the container limit.
+          command: [sh, -c]
+          args:
+            - >-
+              exec redis-server --dir /data --appendonly yes
+              --maxmemory 160mb --maxmemory-policy volatile-ttl
+              --requirepass "$REDISCLI_AUTH"
+          env:
+            # redis-cli also reads its password from this variable.
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef: { name: redis-credentials, key: REDIS_PASSWORD }
+          ports:
+            - { name: redis, containerPort: 6379 }
+          startupProbe: &ping
+            exec:
+              command: [sh, -c, 'redis-cli ping | grep -q PONG']
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 20
+          readinessProbe:
+            <<: *ping
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            <<: *ping
+            periodSeconds: 10
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          resources: {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: {{ .Values.redis.storage }}
